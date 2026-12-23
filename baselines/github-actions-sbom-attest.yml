@@ -1,0 +1,44 @@
+# Example workflow: build artifact, generate CycloneDX SBOM, and publish SLSA provenance
+# Replace placeholder commit SHAs with verified tag commits before enabling in production.
+name: Release Supply Chain Attestation
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+  packages: write
+
+jobs:
+  build-and-attest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9b6834 # v4
+
+      - name: Build release archive
+        run: |
+          mkdir -p dist
+          tar -czf dist/app-${GITHUB_REF_NAME}.tar.gz --exclude=.git .
+          sha256sum dist/app-${GITHUB_REF_NAME}.tar.gz > dist/SHA256SUMS
+
+      - name: Generate CycloneDX SBOM with Syft
+        uses: anchore/sbom-action@78fc58e266e87a38d4194b2137a3d4e9bcaf7ca1 # v0.17.8
+        with:
+          format: cyclonedx-json
+          output-file: dist/sbom.cdx.json
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2
+        with:
+          subject-path: "dist/app-*.tar.gz"
+
+      - name: Attest SBOM
+        uses: actions/attest-sbom@70040f6e20403765b415a0214563c27e8d629c5a # v2
+        with:
+          subject-path: "dist/app-*.tar.gz"
+          sbom-path: "dist/sbom.cdx.json"

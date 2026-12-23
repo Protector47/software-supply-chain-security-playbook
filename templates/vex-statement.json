@@ -1,0 +1,27 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://example.com/vex/2026-001",
+  "author": "AppSec Team <appsec@example.com>",
+  "timestamp": "2026-12-23T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-00001"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/payments-api@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "subcomponents": [
+            {
+              "@id": "pkg:pypi/example-lib@1.2.3"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The vulnerable XML parser entry point is never imported or invoked by payments-api. Verified by static call graph and integration tests."
+    }
+  ]
+}

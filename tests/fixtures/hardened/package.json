@@ -1,0 +1,10 @@
+{
+  "name": "payments-ui",
+  "version": "1.0.0",
+  "dependencies": {
+    "jose": "5.9.6"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

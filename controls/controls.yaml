@@ -1,0 +1,427 @@
+version: "1.0"
+name: "Software Supply Chain Security Control Catalog"
+maintainer: "Protector47"
+controls:
+  # Domain 1: Dependency Intake and Vetting (6)
+  - id: SSC-INT-01
+    domain: intake
+    severity: high
+    title: "Require intake review for new production dependencies"
+    requirement: "Any new direct runtime dependency, container base image, or CI action added to a Tier 1 or Tier 2 service must pass a lightweight security intake review before merge."
+    verify: "Check PR history for manifest additions and confirm linked intake checklist or CODEOWNERS approval."
+    references: ["NIST SSDF PW.4.1", "OWASP SCVS L2 1.1"]
+
+  - id: SSC-INT-02
+    domain: intake
+    severity: medium
+    title: "Prefer standard library over trivial third-party packages"
+    requirement: "Do not add external packages for small utilities (string formatting, simple HTTP calls, basic crypto wrappers) when the language standard library or an already approved dependency covers the need."
+    verify: "Review new direct dependencies in pull requests against the approved dependency list."
+    references: ["NIST SSDF PW.4.1"]
+
+  - id: SSC-INT-03
+    domain: intake
+    severity: high
+    title: "Check maintainer activity and bus factor before adoption"
+    requirement: "Verify that candidate packages have active maintenance, clear ownership, and no unresolved critical advisories. Flag single-maintainer packages handling untrusted input or cryptography."
+    verify: "Run OpenSSF Scorecard or inspect repository commit history, release cadence, and open security advisories."
+    references: ["OpenSSF Scorecard", "OWASP SCVS L2 1.5"]
+
+  - id: SSC-INT-04
+    domain: intake
+    severity: medium
+    title: "Enforce an explicit software license policy"
+    requirement: "Maintain an allowlist and denylist of open-source licenses and block unapproved licenses automatically in CI."
+    verify: "Run license scanner against lockfiles or SBOM and confirm policy gate fails on denied or unknown licenses."
+    references: ["OWASP SCVS L1 1.6"]
+
+  - id: SSC-INT-05
+    domain: intake
+    severity: high
+    title: "Verify exact package spelling and source repository match"
+    requirement: "Confirm that package names in manifests match the official registry page and that registry metadata links back to the genuine upstream source repository."
+    verify: "Cross-check package PURL, download counts, and repository URL in registry metadata during PR review."
+    references: ["OWASP SCVS L2 1.2"]
+
+  - id: SSC-INT-06
+    domain: intake
+    severity: medium
+    title: "Prefer packages published with build provenance"
+    requirement: "When choosing between equivalent packages, prefer packages published via npm provenance, PyPI Trusted Publishers, or signed GitHub releases."
+    verify: "Inspect registry provenance badge or verify attestation metadata using npm audit signatures or cosign."
+    references: ["SLSA v1.0", "OpenSSF Scorecard"]
+
+  # Domain 2: Lockfiles and Version Pinning (8)
+  - id: SSC-LCK-01
+    domain: lockfiles
+    severity: critical
+    title: "Commit deterministic lockfiles for every application"
+    requirement: "Every deployable application and service must commit its lockfile (package-lock.json, pnpm-lock.yaml, uv.lock, poetry.lock, go.sum, Cargo.lock, Gemfile.lock) to source control."
+    verify: "Confirm a lockfile exists alongside every manifest and is not ignored in .gitignore."
+    references: ["OWASP SCVS L1 2.1", "NIST SSDF PW.4.4"]
+
+  - id: SSC-LCK-02
+    domain: lockfiles
+    severity: critical
+    title: "Use frozen lockfile installs in CI and container builds"
+    requirement: "CI jobs and Dockerfiles must install dependencies using strict lockfile commands (npm ci, pnpm install --frozen-lockfile, uv sync --frozen, cargo build --locked, pip install --require-hashes)."
+    verify: "Grep CI workflows and Dockerfiles for bare npm install, pip install, or yarn install without frozen flags."
+    references: ["OWASP SCVS L1 2.2"]
+
+  - id: SSC-LCK-03
+    domain: lockfiles
+    severity: high
+    title: "Ban floating version specifiers in manifests"
+    requirement: "Do not use *, latest, or open-ended ranges without upper bounds in application manifests or Dockerfiles."
+    verify: "Run supplychain_check against manifests and fail CI if floating versions are present."
+    references: ["OWASP SCVS L1 2.3"]
+
+  - id: SSC-LCK-04
+    domain: lockfiles
+    severity: high
+    title: "Require cryptographic hash verification for Python installs"
+    requirement: "Production Python requirements files must pin exact versions and include --hash=sha256 entries, installed with pip install --require-hashes or uv locked sync."
+    verify: "Inspect requirements.txt for --hash=sha256 and confirm CI passes --require-hashes."
+    references: ["OWASP SCVS L2 2.4"]
+
+  - id: SSC-LCK-05
+    domain: lockfiles
+    severity: critical
+    title: "Disable package install lifecycle scripts by default"
+    requirement: "Configure npm and pnpm with ignore-scripts=true in repository .npmrc files and CI environments. Allowlist native builds explicitly only when required."
+    verify: "Check .npmrc for ignore-scripts=true and verify CI does not override it globally."
+    references: ["OpenSSF npm Best Practices", "OWASP SCVS L2 2.6"]
+
+  - id: SSC-LCK-06
+    domain: lockfiles
+    severity: critical
+    title: "Pin third-party GitHub Actions to full 40-character commit SHAs"
+    requirement: "All third-party actions in .github/workflows must reference an immutable commit SHA with a version comment, never a mutable tag or branch."
+    verify: "Inspect workflow files for uses: statements and verify every external action uses a 40-hex commit SHA."
+    references: ["SLSA v1.0", "OpenSSF Scorecard Pinned-Dependencies"]
+
+  - id: SSC-LCK-07
+    domain: lockfiles
+    severity: high
+    title: "Enforce a release cooldown on automated dependency updates"
+    requirement: "Configure Renovate (minimumReleaseAge) or Dependabot cooldown to wait at least 3 days before opening routine update PRs, while allowing immediate PRs for security advisories."
+    verify: "Inspect renovate.json or dependabot.yml for cooldown settings and security alert override."
+    references: ["OpenSSF Supply Chain Guidance"]
+
+  - id: SSC-LCK-08
+    domain: lockfiles
+    severity: high
+    title: "Detect unexpected registry URL changes in lockfile diffs"
+    requirement: "Review lockfile changes in PRs for resolved URLs pointing to unexpected hosts, direct tarballs, or arbitrary git URLs."
+    verify: "Run automated diff check in CI to alert when resolved domains in lockfiles change."
+    references: ["OWASP SCVS L2 2.5"]
+
+  # Domain 3: Registries and Dependency Confusion Defense (6)
+  - id: SSC-REG-01
+    domain: registries
+    severity: high
+    title: "Route package installs through an internal caching registry proxy"
+    requirement: "CI runners and build environments should fetch packages through an organization-managed registry proxy that caches verified artifacts and supports blocklisting."
+    verify: "Inspect .npmrc, pip.conf, settings.xml, or GOPROXY in CI images and repos."
+    references: ["OWASP SCVS L2 3.1"]
+
+  - id: SSC-REG-02
+    domain: registries
+    severity: critical
+    title: "Scope internal packages to prevent dependency confusion"
+    requirement: "Use organization-scoped namespaces (@org/pkg in npm, dedicated group IDs in Maven) and route those scopes strictly to the private registry."
+    verify: "Verify internal package naming convention and confirm scoped registry routing is enforced in config."
+    references: ["NIST SSDF PW.4.2", "OWASP SCVS L2 3.2"]
+
+  - id: SSC-REG-03
+    domain: registries
+    severity: critical
+    title: "Never mix private index with --extra-index-url in pip"
+    requirement: "Do not configure pip with --extra-index-url for private packages because pip resolves the highest version across all indexes. Use a single private proxy index-url that controls upstream fallback."
+    verify: "Search repos, Dockerfiles, and pip.conf for extra-index-url and replace with a controlled proxy index-url."
+    references: ["OWASP SCVS L2 3.2"]
+
+  - id: SSC-REG-04
+    domain: registries
+    severity: high
+    title: "Enforce immutable versions on internal package registries"
+    requirement: "Disable version overwriting or re-uploading of existing version tags on internal artifact repositories."
+    verify: "Check repository settings in Artifactory, Nexus, GitHub Packages, or Artifact Registry for immutability."
+    references: ["SLSA v1.0", "OWASP SCVS L2 3.4"]
+
+  - id: SSC-REG-05
+    domain: registries
+    severity: critical
+    title: "Use OIDC Trusted Publishing instead of static publish tokens"
+    requirement: "Publish packages to npm, PyPI, RubyGems, or internal registries using short-lived OIDC federation from CI rather than long-lived API tokens stored as secrets."
+    verify: "Audit CI secrets and publisher settings for static registry tokens and migrate to OIDC trusted publishers."
+    references: ["SLSA v1.0", "NIST SSDF PS.1.1"]
+
+  - id: SSC-REG-06
+    domain: registries
+    severity: critical
+    title: "Require phishing-resistant MFA on all package publisher accounts"
+    requirement: "Enforce hardware security keys (WebAuthn/FIDO2) for all maintainers with publish rights on public or private package registries."
+    verify: "Review organization security settings in npm, PyPI, GitHub, and internal registry portals."
+    references: ["OpenSSF Best Practices", "OWASP SCVS L1 3.5"]
+
+  # Domain 4: SBOM Generation and Management (6)
+  - id: SSC-SBOM-01
+    domain: sbom
+    severity: high
+    title: "Generate a standard SBOM on every release build"
+    requirement: "Produce a CycloneDX (1.5+) or SPDX (2.3+) JSON SBOM automatically as part of every production build pipeline."
+    verify: "Inspect release pipeline outputs and confirm a valid CycloneDX or SPDX JSON artifact is generated."
+    references: ["NIST SSDF PS.3.2", "OWASP SCVS L2 4.1"]
+
+  - id: SSC-SBOM-02
+    domain: sbom
+    severity: high
+    title: "Generate SBOMs from build outputs, not only source manifests"
+    requirement: "Create SBOMs from resolved lockfiles, build graphs, and built container images so transitive dependencies and OS packages are accurately captured."
+    verify: "Compare generated SBOM component counts against lockfile and container filesystem packages."
+    references: ["OWASP SCVS L2 4.2"]
+
+  - id: SSC-SBOM-03
+    domain: sbom
+    severity: medium
+    title: "Include Package URLs (PURL) and hashes in every SBOM component"
+    requirement: "Every component entry in generated SBOMs must carry a valid purl identifier and cryptographic hashes where available from the ecosystem."
+    verify: "Run supplychain_check on generated CycloneDX SBOM files to verify purl and hash coverage."
+    references: ["NTIA Minimum Elements", "CycloneDX 1.5"]
+
+  - id: SSC-SBOM-04
+    domain: sbom
+    severity: high
+    title: "Store release SBOMs in a central searchable inventory"
+    requirement: "Ingest every deployed service SBOM into a central store (such as Dependency-Track or an indexed artifact bucket) mapped to service name, version, and environment."
+    verify: "Query the central inventory for a specific library name and confirm all affected services return within minutes."
+    references: ["NIST SSDF RV.1.1", "OWASP SCVS L2 4.4"]
+
+  - id: SSC-SBOM-05
+    domain: sbom
+    severity: medium
+    title: "Include OS and runtime layer packages in container SBOMs"
+    requirement: "Container image SBOMs must enumerate both application dependencies and OS-level packages (apk, dpkg, rpm) inside the final runtime image."
+    verify: "Inspect container SBOM for pkg:apk, pkg:deb, or pkg:rpm entries alongside application PURLs."
+    references: ["OWASP SCVS L2 4.3"]
+
+  - id: SSC-SBOM-06
+    domain: sbom
+    severity: medium
+    title: "Attach and attest SBOMs alongside release artifacts"
+    requirement: "Bind each SBOM cryptographically to its artifact digest using OCI referrers or GitHub artifact attestations so consumers can verify authenticity."
+    verify: "Run cosign verify-attestation or gh attestation verify against the released artifact."
+    references: ["SLSA v1.0", "OWASP SCVS L3 4.5"]
+
+  # Domain 5: SLSA and Build Provenance (7)
+  - id: SSC-PRV-01
+    domain: provenance
+    severity: critical
+    title: "Build all production artifacts in an isolated CI service"
+    requirement: "Production artifacts and container images must be built exclusively by an automated CI/CD platform, never pushed from developer workstations."
+    verify: "Verify registry push permissions restrict production tags to CI service accounts only."
+    references: ["SLSA Build L1", "SLSA Build L2"]
+
+  - id: SSC-PRV-02
+    domain: provenance
+    severity: high
+    title: "Use ephemeral, single-use build runners"
+    requirement: "Provision a fresh, isolated runner per build job and destroy it immediately after completion so one build cannot poison another."
+    verify: "Review CI runner configuration and confirm ephemeral mode is enabled with no shared workspace disks."
+    references: ["SLSA Build L3"]
+
+  - id: SSC-PRV-03
+    domain: provenance
+    severity: high
+    title: "Emit signed SLSA build provenance for every production artifact"
+    requirement: "Generate non-falsifiable SLSA provenance identifying the source repository, commit SHA, build workflow, and artifact digest."
+    verify: "Inspect provenance predicate on release artifacts using slsa-verifier or gh attestation verify."
+    references: ["SLSA Build L2", "SLSA Build L3"]
+
+  - id: SSC-PRV-04
+    domain: provenance
+    severity: high
+    title: "Restrict production releases to protected branches or signed tags"
+    requirement: "Configure repository branch and tag protection rules so release builds only run from reviewed commits on protected branches or protected release tags."
+    verify: "Check GitHub branch/tag rulesets and CI workflow trigger conditions."
+    references: ["SLSA Source Track", "NIST SSDF PS.1.1"]
+
+  - id: SSC-PRV-05
+    domain: provenance
+    severity: medium
+    title: "Keep build inputs deterministic and parameter-constrained"
+    requirement: "Do not allow arbitrary user-supplied script parameters or unpinned external curl pipes during release builds."
+    verify: "Audit release workflow inputs and build scripts for unvalidated dispatch inputs or curl-to-shell commands."
+    references: ["SLSA Build L3"]
+
+  - id: SSC-PRV-06
+    domain: provenance
+    severity: high
+    title: "Verify build provenance before production deployment"
+    requirement: "Deployment pipelines or cluster admission controllers must verify that the artifact provenance matches the expected source repo and release workflow."
+    verify: "Test deployment with an unsigned or foreign-built artifact and confirm admission rejects it."
+    references: ["SLSA v1.0 Verification"]
+
+  - id: SSC-PRV-07
+    domain: provenance
+    severity: medium
+    title: "Require signed commits or verified merge commits on release branches"
+    requirement: "Enable commit signature verification (GPG, SSH, or GitHub web-flow verified commits) on default and release branches."
+    verify: "Check repository branch protection for Require signed commits."
+    references: ["NIST SSDF PS.1.1", "OpenSSF Scorecard"]
+
+  # Domain 6: Artifact Signing and Verification (6)
+  - id: SSC-SGN-01
+    domain: signing
+    severity: high
+    title: "Sign all production container images and release archives"
+    requirement: "Sign artifacts by immutable digest immediately after build using Sigstore Cosign or a cloud KMS-backed signing key."
+    verify: "Run cosign verify against production image digests and verify valid signature presence."
+    references: ["NIST SSDF PS.2.1", "OWASP SCVS L2 5.1"]
+
+  - id: SSC-SGN-02
+    domain: signing
+    severity: high
+    title: "Validate OIDC issuer and workflow identity on keyless signatures"
+    requirement: "When using Sigstore keyless signing, verification policies must pin both certificate-oidc-issuer and certificate-identity-regexp to the organization's exact release workflow."
+    verify: "Inspect Kyverno, Policy Controller, or deploy script verification rules for strict issuer and identity patterns."
+    references: ["Sigstore Best Practices"]
+
+  - id: SSC-SGN-03
+    domain: signing
+    severity: critical
+    title: "Enforce signature verification at deployment admission"
+    requirement: "Configure Kubernetes admission controllers (Kyverno, Sigstore Policy Controller) or deploy gates to reject unsigned or untrusted images in production."
+    verify: "Attempt to deploy an unsigned test image to a staging cluster with the same policy and confirm denial."
+    references: ["OWASP SCVS L3 5.3"]
+
+  - id: SSC-SGN-04
+    domain: signing
+    severity: high
+    title: "Pin container base images and deployment manifests by SHA256 digest"
+    requirement: "Reference base images in Dockerfiles and runtime images in Kubernetes manifests using @sha256:<digest> instead of mutable tags like :latest or :3.12."
+    verify: "Run supplychain_check on Dockerfiles and check deployment manifests for @sha256: references."
+    references: ["OWASP SCVS L2 2.3", "OpenSSF Scorecard"]
+
+  - id: SSC-SGN-05
+    domain: signing
+    severity: high
+    title: "Verify checksums or signatures for third-party binaries fetched in CI"
+    requirement: "Any CLI tool or binary downloaded during CI or Docker builds must be verified against a pinned SHA256 checksum or GPG/Cosign signature before execution."
+    verify: "Audit Dockerfiles and workflow YAML for curl or wget downloads without sha256sum -c verification."
+    references: ["NIST SSDF PW.4.4"]
+
+  - id: SSC-SGN-06
+    domain: signing
+    severity: high
+    title: "Isolate signing credentials from untrusted pull request jobs"
+    requirement: "Signing keys and OIDC signing permissions (id-token: write) must never be available to pull_request_target or untrusted fork workflows."
+    verify: "Audit workflow permissions and ensure signing runs only in isolated release jobs on protected refs."
+    references: ["SLSA Build L3"]
+
+  # Domain 7: Vulnerability Triage and VEX (7)
+  - id: SSC-TRG-01
+    domain: triage
+    severity: high
+    title: "Scan stored SBOMs continuously against updated vulnerability feeds"
+    requirement: "Evaluate stored production SBOMs daily against OSV, NVD, and GitHub Advisory Database so newly disclosed CVEs are detected without waiting for a code commit."
+    verify: "Confirm daily scan jobs run against the central SBOM inventory and route alerts to service owners."
+    references: ["NIST SSDF RV.1.2", "OWASP SCVS L2 6.1"]
+
+  - id: SSC-TRG-02
+    domain: triage
+    severity: medium
+    title: "Prioritize vulnerabilities using reachability and runtime exposure"
+    requirement: "Triage dependency CVEs by combining exploitability (KEV/EPSS), internet exposure, and whether the vulnerable function is reachable in the application call graph."
+    verify: "Check triage rubric and confirm KEV/reachable findings receive top priority over unreachable dev-only alerts."
+    references: ["NIST SSDF RV.1.2"]
+
+  - id: SSC-TRG-03
+    domain: triage
+    severity: medium
+    title: "Record non-affected triage decisions as OpenVEX statements"
+    requirement: "When a CVE is confirmed unreachable or mitigated, document the justification in a machine-readable OpenVEX document so scanners suppress repeat noise transparently."
+    verify: "Inspect repository or central inventory for valid OpenVEX JSON statements linked to suppressed CVEs."
+    references: ["OpenVEX v0.2.0", "CISA VEX Guidance"]
+
+  - id: SSC-TRG-04
+    domain: triage
+    severity: high
+    title: "Enforce remediation SLAs by severity and exposure"
+    requirement: "Define clear fix windows (for example: Critical/KEV 48-72h, High 14d, Medium 30d, Low 90d) and track SLA breaches per service owner."
+    verify: "Review open vulnerability tracker for SLA due dates and escalation workflow."
+    references: ["NIST SSDF RV.2.2"]
+
+  - id: SSC-TRG-05
+    domain: triage
+    severity: high
+    title: "Require time-bound approvals for vulnerability exceptions"
+    requirement: "Any exception delaying a dependency upgrade past SLA must record compensating controls, an explicit expiration date (max 90 days), and AppSec plus engineering owner approval."
+    verify: "Audit active exceptions for expiry dates and compensating control evidence."
+    references: ["NIST SSDF RV.2.2"]
+
+  - id: SSC-TRG-06
+    domain: triage
+    severity: high
+    title: "Bypass update cooldown for verified security patches"
+    requirement: "Automated dependency update tools must open security patch PRs immediately (0-day cooldown) when a CVE advisory is published for an installed version."
+    verify: "Inspect renovate.json vulnerabilityAlerts.minimumReleaseAge or Dependabot security update settings."
+    references: ["OWASP SCVS L2 6.3"]
+
+  - id: SSC-TRG-07
+    domain: triage
+    severity: medium
+    title: "Flag archived, deprecated, or end-of-life direct dependencies"
+    requirement: "Track runtime versions (Node, Python, Java, Go, base OS) and direct libraries approaching end of life and schedule migration before security patches stop."
+    verify: "Review quarterly dependency hygiene report for EOL runtimes or archived upstream repositories."
+    references: ["NIST SSDF PW.4.1"]
+
+  # Domain 8: Incident Response for Compromised Packages (6)
+  - id: SSC-RSP-01
+    domain: response
+    severity: critical
+    title: "Maintain a tested SBOM query procedure for compromised packages"
+    requirement: "AppSec and SRE teams must be able to identify every repo and deployed service containing a compromised package name and version range within 15 minutes."
+    verify: "Run a tabletop drill querying the central SBOM index for a sample package and time the response."
+    references: ["NIST SSDF RV.1.1"]
+
+  - id: SSC-RSP-02
+    domain: response
+    severity: high
+    title: "Support rapid rollback to prior signed immutable artifacts"
+    requirement: "Keep prior known-good signed artifacts and container digests deployable without rebuilding so teams can roll back immediately during a package compromise."
+    verify: "Verify deployment platform can redeploy a previous digest without invoking CI build steps."
+    references: ["NIST SSDF RV.2.1"]
+
+  - id: SSC-RSP-03
+    domain: response
+    severity: critical
+    title: "Execute credential rotation after malicious install script exposure"
+    requirement: "If a compromised package executed in CI or on developer machines, assume all environment variables, cloud tokens, SSH keys, and npm/PyPI tokens accessible in that session were exfiltrated and rotate them immediately."
+    verify: "Check incident runbook for explicit CI secret, OIDC session, and developer token rotation steps."
+    references: ["NIST SSDF RV.3.1"]
+
+  - id: SSC-RSP-04
+    domain: response
+    severity: high
+    title: "Quarantine compromised package versions in the internal registry"
+    requirement: "Maintain a documented procedure to block or quarantine a malicious package version in the internal registry proxy so no new build or developer machine can download it."
+    verify: "Test registry blocklist rule on a dummy test package in staging."
+    references: ["OWASP SCVS L2 3.3"]
+
+  - id: SSC-RSP-05
+    domain: response
+    severity: high
+    title: "Restrict outbound network egress on CI build runners"
+    requirement: "Limit CI runner egress to required registries, source hosts, and telemetry endpoints (or monitor with an egress proxy like Harden-Runner) to detect and block secret exfiltration during builds."
+    verify: "Inspect CI runner firewall rules or egress monitoring policy logs."
+    references: ["SLSA Build L3", "OpenSSF Best Practices"]
+
+  - id: SSC-RSP-06
+    domain: response
+    severity: medium
+    title: "Run post-incident lockfile and registry hardening review"
+    requirement: "After any supply chain incident, update intake rules, lockfile checks, or registry policies to close the entry vector and verify across all active repositories."
+    verify: "Review postmortem action items and confirm new CI policy checks are deployed."
+    references: ["NIST SSDF RV.3.3"]
